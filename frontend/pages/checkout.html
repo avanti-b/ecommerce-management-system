@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Checkout — NEXUS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-logo" href="../index.html">✦ NEXUS</a>
+    <div class="nav-actions">
+      <a href="products.html" class="nav-btn">← Continue Shopping</a>
+    </div>
+  </div>
+</nav>
+
+<div class="page" style="max-width:900px">
+  <h2 style="margin-bottom:1.5rem">🛒 Checkout</h2>
+  <div style="display:grid;grid-template-columns:1fr 380px;gap:2rem;align-items:flex-start">
+
+    <!-- ── Left: form ── -->
+    <div>
+      <div class="card" style="padding:2rem;margin-bottom:1.5rem">
+        <h3 style="font-family:var(--font-display);color:var(--gold);margin-bottom:1.5rem">Shipping Details</h3>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input class="form-control" id="shipName" type="text" placeholder="John Doe">
+        </div>
+        <div class="form-group">
+          <label>Shipping Address</label>
+          <textarea class="form-control" id="shipAddress" rows="3" placeholder="House No, Street, City, State, PIN"></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+          <div class="form-group">
+            <label>Phone</label>
+            <input class="form-control" id="shipPhone" type="tel" placeholder="+91 9876543210">
+          </div>
+          <div class="form-group">
+            <label>PIN Code</label>
+            <input class="form-control" id="shipPin" type="text" placeholder="560001">
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:2rem">
+        <h3 style="font-family:var(--font-display);color:var(--gold);margin-bottom:1.5rem">Payment Method</h3>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem" id="paymentOptions">
+          <label class="payment-opt active" data-method="COD">
+            <input type="radio" name="payment" value="COD" checked hidden>
+            <div style="text-align:center">
+              <div style="font-size:1.8rem">💵</div>
+              <div style="font-size:.82rem;font-weight:600;margin-top:.3rem">Cash on Delivery</div>
+            </div>
+          </label>
+          <label class="payment-opt" data-method="UPI">
+            <input type="radio" name="payment" value="UPI" hidden>
+            <div style="text-align:center">
+              <div style="font-size:1.8rem">📱</div>
+              <div style="font-size:.82rem;font-weight:600;margin-top:.3rem">UPI</div>
+            </div>
+          </label>
+          <label class="payment-opt" data-method="Card">
+            <input type="radio" name="payment" value="Card" hidden>
+            <div style="text-align:center">
+              <div style="font-size:1.8rem">💳</div>
+              <div style="font-size:.82rem;font-weight:600;margin-top:.3rem">Card</div>
+            </div>
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Right: order summary ── -->
+    <div>
+      <div class="card" style="padding:1.5rem;position:sticky;top:80px">
+        <h3 style="font-family:var(--font-display);color:var(--gold);margin-bottom:1.2rem">Order Summary</h3>
+        <div id="orderSummaryItems"></div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0">
+        <div style="display:flex;justify-content:space-between;margin-bottom:.5rem;font-size:.9rem">
+          <span style="color:var(--text2)">Subtotal</span>
+          <span id="subtotal">₹0</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-bottom:.5rem;font-size:.9rem">
+          <span style="color:var(--text2)">Shipping</span>
+          <span style="color:var(--success);font-weight:600">FREE</span>
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:1rem 0">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1.5rem">
+          <span style="font-weight:600">Total</span>
+          <span id="total" style="font-family:var(--font-display);font-size:1.6rem;color:var(--gold)">₹0</span>
+        </div>
+        <button class="btn-primary" style="width:100%;padding:.9rem;font-size:1rem" onclick="placeOrder()" id="placeBtn">
+          Place Order ✓
+        </button>
+        <p style="text-align:center;color:var(--text2);font-size:.75rem;margin-top:.8rem">
+          🔒 Secure checkout • Free returns
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+.payment-opt {
+  background:var(--surface); border:2px solid var(--border); border-radius:var(--radius);
+  padding:1rem; cursor:pointer; transition:all var(--transition);
+}
+.payment-opt:hover { border-color:var(--border2); }
+.payment-opt.active { border-color:var(--gold); background:var(--gold-dim); }
+</style>
+
+<script src="../js/api.js"></script>
+<script>
+// guard
+if (!Auth.isLoggedIn()) { window.location.href='../index.html'; }
+
+const user = Auth.getUser();
+
+// pre-fill
+window.addEventListener('DOMContentLoaded', async () => {
+  document.getElementById('shipName').value = user?.name || '';
+  try {
+    const { user: u } = await API.getMe();
+    document.getElementById('shipAddress').value = u.address || '';
+    document.getElementById('shipPhone').value   = u.phone   || '';
+  } catch {}
+
+  renderSummary();
+  setupPaymentOpts();
+});
+
+function renderSummary() {
+  const items = Cart.get();
+  if (!items.length) { window.location.href='products.html'; return; }
+  document.getElementById('orderSummaryItems').innerHTML = items.map(i=>`
+    <div style="display:flex;gap:.8rem;align-items:center;margin-bottom:.8rem">
+      <img src="${i.image_url||'https://via.placeholder.com/50'}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;background:var(--bg2)">
+      <div style="flex:1">
+        <div style="font-size:.85rem;font-weight:500;line-height:1.3">${i.name}</div>
+        <div style="font-size:.8rem;color:var(--text2)">×${i.quantity}</div>
+      </div>
+      <div style="font-size:.9rem;color:var(--gold);font-weight:600">${fmt.currency(i.price*i.quantity)}</div>
+    </div>`).join('');
+  const t = Cart.total();
+  document.getElementById('subtotal').textContent = fmt.currency(t);
+  document.getElementById('total').textContent    = fmt.currency(t);
+}
+
+function setupPaymentOpts() {
+  document.querySelectorAll('.payment-opt').forEach(el => {
+    el.addEventListener('click', () => {
+      document.querySelectorAll('.payment-opt').forEach(x=>x.classList.remove('active'));
+      el.classList.add('active');
+      el.querySelector('input').checked=true;
+    });
+  });
+}
+
+async function placeOrder() {
+  const addr = document.getElementById('shipAddress').value.trim();
+  const name = document.getElementById('shipName').value.trim();
+  if (!addr || !name) { toast('Please fill shipping details','error'); return; }
+  const method = document.querySelector('input[name=payment]:checked')?.value || 'COD';
+  const items  = Cart.get().map(i=>({ product_id:i.product_id, quantity:i.quantity }));
+  const btn    = document.getElementById('placeBtn');
+  btn.disabled=true; btn.textContent='Placing Order…';
+  try {
+    const res = await API.placeOrder({ items, shipping_address:`${name}, ${addr}`, payment_method:method });
+    Cart.clear();
+    showSuccess(res.order_id, res.total_amount);
+  } catch(e) {
+    toast(e.message,'error');
+    btn.disabled=false; btn.textContent='Place Order ✓';
+  }
+}
+
+function showSuccess(orderId, total) {
+  document.querySelector('.page').innerHTML=`
+    <div style="text-align:center;padding:4rem 1rem;animation:fadeIn .5s ease">
+      <div style="font-size:4rem;margin-bottom:1rem">🎉</div>
+      <h2 style="color:var(--gold);margin-bottom:.8rem">Order Placed Successfully!</h2>
+      <p style="color:var(--text2);margin-bottom:.5rem">Order #${orderId} • Total: ${fmt.currency(total)}</p>
+      <p style="color:var(--text2);margin-bottom:2rem">You will receive a confirmation soon.</p>
+      <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap">
+        <button class="btn-primary" onclick="window.location.href='orders.html'">View My Orders</button>
+        <button class="btn-outline" onclick="window.location.href='products.html'">Continue Shopping</button>
+      </div>
+    </div>`;
+}
+</script>
+</body>
+</html>

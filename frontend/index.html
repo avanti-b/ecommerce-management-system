@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NEXUS — Premium E-Commerce</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛍️</text></svg>">
+</head>
+<body>
+
+<!-- ── Navbar ── -->
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-logo" href="index.html">
+      <div>
+        ✦ NEXUS
+        <span>Premium Commerce</span>
+      </div>
+    </a>
+    <div class="nav-search">
+      <span class="search-icon">⌕</span>
+      <input type="text" id="globalSearch" placeholder="Search products, brands…" autocomplete="off">
+    </div>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="openCart()">
+        🛒 Cart
+        <span class="cart-badge" id="cartBadge" style="display:none">0</span>
+      </button>
+      <div id="authArea"></div>
+    </div>
+  </div>
+</nav>
+
+<!-- ── Cart Sidebar ── -->
+<div class="cart-sidebar" id="cartSidebar">
+  <div class="cart-sidebar-header">
+    <h3>🛒 Your Cart</h3>
+    <button class="cart-close" onclick="closeCart()">✕</button>
+  </div>
+  <div class="cart-items" id="cartItems">
+    <div class="empty-state"><div class="icon">🛒</div><p>Your cart is empty</p></div>
+  </div>
+  <div class="cart-footer">
+    <div class="cart-total">
+      <span>Total</span>
+      <span class="total-val" id="cartTotal">₹0.00</span>
+    </div>
+    <button class="btn-primary" style="width:100%;padding:.8rem" onclick="goToCheckout()">
+      Proceed to Checkout →
+    </button>
+  </div>
+</div>
+<div id="cartOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1499" onclick="closeCart()"></div>
+
+<!-- ── Hero ── -->
+<section class="hero">
+  <div class="hero-inner">
+    <h1>Discover <span>Premium</span><br>Products Online</h1>
+    <p>Curated electronics, fashion, books & more — delivered to your door</p>
+    <div class="hero-actions">
+      <button class="btn-primary" onclick="document.getElementById('shopSection').scrollIntoView({behavior:'smooth'})">
+        Shop Now ↓
+      </button>
+      <button class="btn-outline" onclick="window.location.href='pages/products.html'">Browse All</button>
+    </div>
+  </div>
+</section>
+
+<!-- ── Category Showcase ── -->
+<section style="padding:3rem 0; background:var(--bg2); border-bottom:1px solid var(--border)">
+  <div class="page" style="padding-top:0;padding-bottom:0">
+    <div class="section-title">
+      <h2>Shop by <span class="text-gold">Category</span></h2>
+    </div>
+    <div id="categoryGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:1rem;"></div>
+  </div>
+</section>
+
+<!-- ── Featured Products ── -->
+<section class="page" id="shopSection">
+  <div class="section-title">
+    <h2>Featured <span class="text-gold">Products</span></h2>
+    <span class="subtitle">Top-rated picks</span>
+    <a href="pages/products.html" style="margin-left:auto;font-size:.85rem">View All →</a>
+  </div>
+  <div id="featuredGrid" class="product-grid"></div>
+</section>
+
+<!-- ── Product Modal ── -->
+<div id="productModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" style="max-width:680px" id="productModalContent"></div>
+</div>
+
+<!-- ── Auth Modal ── -->
+<div id="authModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeAuthModal()">
+  <div class="modal" id="authModalContent"></div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+// ── Auth UI ──────────────────────────────────────────────────
+function renderAuthArea() {
+  const area = document.getElementById('authArea');
+  const user = Auth.getUser();
+  if (user) {
+    area.innerHTML = `
+      <div style="display:flex;align-items:center;gap:.5rem">
+        ${user.role === 'admin' ? `<button class="nav-btn" onclick="window.location.href='pages/admin.html'">⚙ Admin</button>` : ''}
+        <button class="nav-btn" onclick="window.location.href='pages/orders.html'">📦 Orders</button>
+        <button class="nav-btn active">👤 ${user.name.split(' ')[0]}</button>
+        <button class="nav-btn" onclick="logout()" title="Logout">⎋</button>
+      </div>`;
+  } else {
+    area.innerHTML = `<button class="btn-primary" onclick="openAuthModal('login')">Sign In</button>`;
+  }
+}
+
+function logout() {
+  Auth.clear(); Cart.clear();
+  renderAuthArea();
+  toast('Signed out successfully', 'info');
+}
+
+// ── Auth Modal ───────────────────────────────────────────────
+function openAuthModal(tab = 'login') {
+  document.getElementById('authModal').style.display = 'flex';
+  renderAuthModal(tab);
+}
+function closeAuthModal() {
+  document.getElementById('authModal').style.display = 'none';
+}
+function renderAuthModal(tab) {
+  const c = document.getElementById('authModalContent');
+  c.innerHTML = `
+    <button class="modal-close" onclick="closeAuthModal()">✕</button>
+    <h3>${tab === 'login' ? '✦ Welcome Back' : '✦ Create Account'}</h3>
+    <div class="tabs" style="margin-top:1rem">
+      <button class="tab-btn ${tab==='login'?'active':''}" onclick="renderAuthModal('login')">Sign In</button>
+      <button class="tab-btn ${tab==='register'?'active':''}" onclick="renderAuthModal('register')">Register</button>
+    </div>
+    ${tab === 'login' ? loginForm() : registerForm()}`;
+}
+function loginForm() {
+  return `
+    <div class="form-group"><label>Email</label><input class="form-control" id="loginEmail" type="email" placeholder="you@example.com" autocomplete="email"></div>
+    <div class="form-group"><label>Password</label><input class="form-control" id="loginPass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
+    <button class="btn-primary" style="width:100%;padding:.8rem;margin-top:.5rem" onclick="doLogin()">Sign In →</button>
+    <p style="text-align:center;margin-top:1rem;font-size:.8rem;color:var(--text2)">Demo: <b>alice@email.com</b> / <b>password123</b></p>
+    <p style="text-align:center;font-size:.8rem;color:var(--text2)">Admin: <b>admin@shop.com</b> / <b>password123</b></p>`;
+}
+function registerForm() {
+  return `
+    <div class="form-group"><label>Full Name</label><input class="form-control" id="regName" type="text" placeholder="John Doe"></div>
+    <div class="form-group"><label>Email</label><input class="form-control" id="regEmail" type="email" placeholder="you@example.com"></div>
+    <div class="form-group"><label>Password</label><input class="form-control" id="regPass" type="password" placeholder="Min 6 characters"></div>
+    <div class="form-group"><label>Phone (optional)</label><input class="form-control" id="regPhone" type="tel" placeholder="+91 9876543210"></div>
+    <button class="btn-primary" style="width:100%;padding:.8rem;margin-top:.5rem" onclick="doRegister()">Create Account →</button>`;
+}
+async function doLogin() {
+  try {
+    const res = await API.login({ email: document.getElementById('loginEmail').value, password: document.getElementById('loginPass').value });
+    Auth.setSession(res.token, res.user);
+    closeAuthModal(); renderAuthArea();
+    toast(`Welcome back, ${res.user.name.split(' ')[0]}! 👋`);
+  } catch(e) { toast(e.message, 'error'); }
+}
+async function doRegister() {
+  try {
+    const res = await API.register({ name: document.getElementById('regName').value, email: document.getElementById('regEmail').value, password: document.getElementById('regPass').value, phone: document.getElementById('regPhone').value });
+    Auth.setSession(res.token, res.user);
+    closeAuthModal(); renderAuthArea();
+    toast('Account created! Welcome 🎉');
+  } catch(e) { toast(e.message, 'error'); }
+}
+
+// ── Cart ─────────────────────────────────────────────────────
+function openCart() {
+  renderCartSidebar();
+  document.getElementById('cartSidebar').classList.add('open');
+  document.getElementById('cartOverlay').style.display = 'block';
+}
+function closeCart() {
+  document.getElementById('cartSidebar').classList.remove('open');
+  document.getElementById('cartOverlay').style.display = 'none';
+}
+function renderCartSidebar() {
+  const items = Cart.get();
+  const el = document.getElementById('cartItems');
+  if (!items.length) {
+    el.innerHTML = '<div class="empty-state"><div class="icon">🛒</div><p>Your cart is empty</p></div>';
+  } else {
+    el.innerHTML = items.map(i => `
+      <div class="cart-item">
+        <img src="${i.image_url || 'https://via.placeholder.com/60x60/1c1c28/c9a84c?text=P'}" alt="${i.name}">
+        <div class="ci-info">
+          <div class="ci-name">${i.name}</div>
+          <div class="ci-price">${fmt.currency(i.price)} × ${i.quantity}</div>
+        </div>
+        <button class="ci-remove" onclick="removeFromCart(${i.product_id})">✕</button>
+      </div>`).join('');
+  }
+  document.getElementById('cartTotal').textContent = fmt.currency(Cart.total());
+}
+function removeFromCart(id) { Cart.remove(id); renderCartSidebar(); }
+function goToCheckout() {
+  if (!Auth.isLoggedIn()) { closeCart(); openAuthModal('login'); toast('Please sign in to checkout', 'info'); return; }
+  if (!Cart.count()) { toast('Cart is empty', 'warning'); return; }
+  window.location.href = 'pages/checkout.html';
+}
+
+// ── Category Grid ────────────────────────────────────────────
+async function loadCategories() {
+  try {
+    const { data } = await API.getCategories();
+    const roots = data.filter(c => !c.parent_id);
+    document.getElementById('categoryGrid').innerHTML = roots.map(c => `
+      <div onclick="window.location.href='pages/products.html?category=${c.category_id}'"
+           style="background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-lg);
+                  padding:1.2rem;text-align:center;cursor:pointer;transition:all var(--transition);"
+           onmouseenter="this.style.borderColor='var(--gold)';this.style.transform='translateY(-3px)'"
+           onmouseleave="this.style.borderColor='var(--border)';this.style.transform='none'">
+        <div style="font-size:2rem;margin-bottom:.5rem">${catIcon(c.name)}</div>
+        <div style="font-weight:600;font-size:.9rem">${c.name}</div>
+        <div style="font-size:.75rem;color:var(--text2);margin-top:.2rem">${c.product_count} items</div>
+      </div>`).join('');
+  } catch(e) { console.error(e); }
+}
+function catIcon(name) {
+  const m = { Electronics:'⚡', Clothing:'👗', 'Home & Kitchen':'🏠', Books:'📚', Smartphones:'📱', Laptops:'💻', Audio:'🎧', 'Men\'s Wear':'👔', 'Women\'s Wear':'👗', 'Kitchen Tools':'🍳' };
+  return m[name] || '🛍️';
+}
+
+// ── Featured Products ────────────────────────────────────────
+async function loadFeatured() {
+  const grid = document.getElementById('featuredGrid');
+  grid.innerHTML = Array(8).fill('<div class="skeleton" style="height:340px;border-radius:var(--radius-lg)"></div>').join('');
+  try {
+    const { data } = await API.getFeatured();
+    grid.innerHTML = data.map(p => productCard(p)).join('');
+  } catch(e) {
+    grid.innerHTML = '<div class="empty-state"><p>Failed to load products. Is the backend running?</p></div>';
+  }
+}
+
+function productCard(p) {
+  const lowStock = p.stock > 0 && p.stock < 10;
+  const outOfStock = p.stock === 0;
+  return `
+    <div class="product-card" onclick="openProductModal(${p.product_id})">
+      <div class="img-wrap">
+        <img src="${p.image_url || 'https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=400'}" 
+             alt="${p.name}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=400'">
+        ${lowStock ? '<span class="badge-stock">Low Stock</span>' : ''}
+        ${outOfStock ? '<span class="badge-stock" style="background:var(--text2)">Out of Stock</span>' : ''}
+      </div>
+      <div class="info">
+        <div class="brand">${p.brand || p.category_name}</div>
+        <div class="name">${p.name}</div>
+        <div class="price">${fmt.currency(p.price)}</div>
+        <div>
+          <span class="stars">${fmt.stars(p.avg_rating)}</span>
+          <span class="rating-text"> ${p.avg_rating || 'No'} (${p.review_count})</span>
+        </div>
+        <div class="actions">
+          <button class="btn-cart" onclick="event.stopPropagation();addToCart(${p.product_id},'${encodeURIComponent(JSON.stringify(p)).replace(/'/g,"\\'")}')">
+            + Add to Cart
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+
+function addToCart(id, encoded) {
+  try { const p = JSON.parse(decodeURIComponent(encoded)); Cart.add(p); toast(`${p.name} added to cart!`); } 
+  catch(e) { toast('Error adding to cart', 'error'); }
+}
+
+// ── Product Modal ────────────────────────────────────────────
+async function openProductModal(id) {
+  const modal = document.getElementById('productModal');
+  const content = document.getElementById('productModalContent');
+  modal.style.display = 'flex';
+  content.innerHTML = '<div style="text-align:center;padding:3rem"><div class="spinner"></div></div>';
+  try {
+    const { data: p } = await API.getProduct(id);
+    content.innerHTML = `
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;align-items:start">
+        <div>
+          <img src="${p.image_url||'https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=600'}" 
+               style="width:100%;border-radius:var(--radius-lg);aspect-ratio:1/1;object-fit:cover" 
+               onerror="this.src='https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=600'" alt="${p.name}">
+        </div>
+        <div>
+          <div style="font-size:.75rem;color:var(--gold);font-weight:600;text-transform:uppercase;letter-spacing:.1em">${p.brand || ''}</div>
+          <h3 style="margin:.4rem 0;font-size:1.2rem">${p.name}</h3>
+          <div style="color:var(--text2);font-size:.85rem;line-height:1.5;margin:.8rem 0">${p.description || ''}</div>
+          <div style="font-family:var(--font-display);font-size:1.8rem;color:var(--gold);margin:.5rem 0">${fmt.currency(p.price)}</div>
+          <div style="margin-bottom:.8rem"><span class="stars" style="font-size:1rem">${fmt.stars(p.avg_rating)}</span>
+            <span style="color:var(--text2);font-size:.82rem"> ${p.avg_rating||'No ratings'} (${p.review_count} reviews)</span></div>
+          <div style="color:var(--text2);font-size:.83rem;margin-bottom:1rem">
+            Stock: 
+            <span style="color:${p.stock>10?'var(--success)':p.stock>0?'var(--warning)':'var(--danger)'}; font-weight:600">
+              ${p.stock > 0 ? p.stock + ' available' : 'Out of stock'}
+            </span>
+          </div>
+          <div class="qty-control" style="margin-bottom:1rem">
+            <button class="qty-btn" onclick="changeQty(-1)">−</button>
+            <input class="qty-num" id="modalQty" value="1" type="number" min="1" max="${p.stock}" readonly>
+            <button class="qty-btn" onclick="changeQty(1,${p.stock})">+</button>
+          </div>
+          <button class="btn-primary" style="width:100%;padding:.8rem" ${p.stock===0?'disabled':''} 
+            onclick="addToCartQty(${JSON.stringify(p).replace(/"/g,'&quot;')})">
+            🛒 Add to Cart
+          </button>
+        </div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:1.5rem 0">
+      <h4 style="font-family:var(--font-display);margin-bottom:1rem">Reviews (${p.review_count})</h4>
+      ${p.reviews.length ? p.reviews.slice(0,3).map(r => `
+        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:.8rem">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem">
+            <span style="font-weight:600;font-size:.88rem">${r.user_name}</span>
+            <span class="stars" style="font-size:.85rem">${fmt.stars(r.rating)}</span>
+          </div>
+          ${r.title ? `<div style="font-weight:500;font-size:.9rem;margin-bottom:.3rem">${r.title}</div>` : ''}
+          <div style="color:var(--text2);font-size:.83rem">${r.body||''}</div>
+        </div>`).join('') : '<p style="color:var(--text2);font-size:.88rem">No reviews yet.</p>'}`;
+  } catch(e) { content.innerHTML = `<div class="empty-state"><p>${e.message}</p></div>`; }
+}
+function closeModal() { document.getElementById('productModal').style.display = 'none'; }
+function changeQty(d, max=999) {
+  const el = document.getElementById('modalQty');
+  el.value = Math.min(max, Math.max(1, parseInt(el.value) + d));
+}
+function addToCartQty(p) {
+  const qty = parseInt(document.getElementById('modalQty')?.value || 1);
+  Cart.add(p, qty); toast(`${p.name} (×${qty}) added to cart!`);
+}
+
+// ── Search ───────────────────────────────────────────────────
+document.getElementById('globalSearch').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    const q = e.target.value.trim();
+    if (q) window.location.href = `pages/products.html?search=${encodeURIComponent(q)}`;
+  }
+});
+
+// ── Init ─────────────────────────────────────────────────────
+renderAuthArea();
+loadCategories();
+loadFeatured();
+</script>
+</body>
+</html>

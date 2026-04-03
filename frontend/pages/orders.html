@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Orders — NEXUS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-logo" href="../index.html">✦ NEXUS</a>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="window.location.href='products.html'">🛍️ Shop</button>
+      <div id="authArea"></div>
+    </div>
+  </div>
+</nav>
+
+<div class="page" style="max-width:900px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2rem">
+    <h2>📦 My Orders</h2>
+    <button class="btn-outline" onclick="window.location.href='products.html'">Continue Shopping</button>
+  </div>
+  <div id="ordersContainer"></div>
+</div>
+
+<!-- Order detail modal -->
+<div id="orderModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeOrderModal()">
+  <div class="modal" style="max-width:640px" id="orderModalContent"></div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+if (!Auth.isLoggedIn()) window.location.href='../index.html';
+
+function renderAuthArea(){
+  const area=document.getElementById('authArea'),u=Auth.getUser();
+  if(u){area.innerHTML=`<button class="nav-btn active">👤 ${u.name.split(' ')[0]}</button><button class="nav-btn" onclick="logout()">⎋</button>`;}
+  else{area.innerHTML=`<button class="btn-primary" onclick="window.location.href='../index.html'">Sign In</button>`;}
+}
+function logout(){Auth.clear();Cart.clear();window.location.href='../index.html';}
+
+async function loadOrders() {
+  const container = document.getElementById('ordersContainer');
+  container.innerHTML='<div style="text-align:center;padding:3rem"><div class="spinner"></div></div>';
+  try {
+    const { data } = await API.getOrders();
+    if (!data.length) {
+      container.innerHTML=`<div class="empty-state"><div class="icon">📦</div><p>No orders yet</p>
+        <button class="btn-primary" onclick="window.location.href='products.html'">Start Shopping</button></div>`;
+      return;
+    }
+    container.innerHTML=data.map(o=>`
+      <div class="card" style="padding:1.5rem;margin-bottom:1rem;cursor:pointer" onclick="viewOrder(${o.order_id})"
+           onmouseenter="this.style.borderColor='var(--gold)'" onmouseleave="this.style.borderColor='var(--border)'">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:.5rem">
+          <div>
+            <div style="font-weight:600;margin-bottom:.3rem">Order #${o.order_id}</div>
+            <div style="color:var(--text2);font-size:.85rem">${fmt.date(o.ordered_at)} · ${o.item_count} item(s)</div>
+          </div>
+          <div style="text-align:right">
+            ${fmt.statusBadge(o.status)}
+            <div style="font-family:var(--font-display);font-size:1.2rem;color:var(--gold);margin-top:.4rem">${fmt.currency(o.total_amount)}</div>
+          </div>
+        </div>
+        <div style="margin-top:.8rem;font-size:.82rem;color:var(--text2)">
+          📍 ${o.shipping_address} · 💳 ${o.payment_method}
+        </div>
+      </div>`).join('');
+  } catch(e) {
+    container.innerHTML=`<div class="empty-state"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+async function viewOrder(id) {
+  const modal=document.getElementById('orderModal'); const c=document.getElementById('orderModalContent');
+  modal.style.display='flex';
+  c.innerHTML='<div style="text-align:center;padding:3rem"><div class="spinner"></div></div>';
+  try {
+    const {data:o} = await API.getOrder(id);
+    c.innerHTML=`
+      <button class="modal-close" onclick="closeOrderModal()">✕</button>
+      <h3 style="color:var(--gold)">Order #${o.order_id}</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:.8rem 0">
+        ${fmt.statusBadge(o.status)}
+        <span style="color:var(--text2);font-size:.85rem">${fmt.date(o.ordered_at)}</span>
+      </div>
+      <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin:1rem 0;font-size:.85rem">
+        <div><b style="color:var(--text2)">Ship to:</b> ${o.shipping_address}</div>
+        <div style="margin-top:.4rem"><b style="color:var(--text2)">Payment:</b> ${o.payment_method}</div>
+      </div>
+      <h4 style="margin-bottom:.8rem;font-family:var(--font-display)">Items</h4>
+      ${o.items.map(i=>`
+        <div style="display:flex;gap:1rem;align-items:center;padding:.8rem 0;border-bottom:1px solid var(--border)">
+          <img src="${i.image_url||'https://via.placeholder.com/50'}" style="width:56px;height:56px;object-fit:cover;border-radius:8px;background:var(--bg3)">
+          <div style="flex:1">
+            <div style="font-size:.9rem;font-weight:500">${i.product_name}</div>
+            <div style="font-size:.8rem;color:var(--text2)">${i.brand||''} · Qty: ${i.quantity}</div>
+          </div>
+          <div style="color:var(--gold);font-weight:600">${fmt.currency(i.unit_price*i.quantity)}</div>
+        </div>`).join('')}
+      <div style="display:flex;justify-content:flex-end;align-items:baseline;margin-top:1rem;gap:1rem">
+        <span style="color:var(--text2)">Total</span>
+        <span style="font-family:var(--font-display);font-size:1.5rem;color:var(--gold)">${fmt.currency(o.total_amount)}</span>
+      </div>`;
+  } catch(e) { c.innerHTML=`<div class="empty-state"><p>${e.message}</p></div>`; }
+}
+function closeOrderModal(){document.getElementById('orderModal').style.display='none';}
+
+renderAuthArea();
+loadOrders();
+</script>
+</body>
+</html>

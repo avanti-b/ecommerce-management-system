@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Products — NEXUS</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+<nav class="navbar">
+  <div class="nav-inner">
+    <a class="nav-logo" href="../index.html">✦ NEXUS</a>
+    <div class="nav-search">
+      <span class="search-icon">⌕</span>
+      <input type="text" id="globalSearch" placeholder="Search products…" autocomplete="off">
+    </div>
+    <div class="nav-actions">
+      <button class="nav-btn" onclick="openCart()">🛒 Cart<span class="cart-badge" id="cartBadge" style="display:none">0</span></button>
+      <button class="nav-btn" onclick="window.location.href='orders.html'">📦 Orders</button>
+      <div id="authArea"></div>
+    </div>
+  </div>
+</nav>
+
+<!-- Cart sidebar (same pattern) -->
+<div class="cart-sidebar" id="cartSidebar">
+  <div class="cart-sidebar-header"><h3>🛒 Your Cart</h3><button class="cart-close" onclick="closeCart()">✕</button></div>
+  <div class="cart-items" id="cartItems"></div>
+  <div class="cart-footer">
+    <div class="cart-total"><span>Total</span><span class="total-val" id="cartTotal">₹0.00</span></div>
+    <button class="btn-primary" style="width:100%;padding:.8rem" onclick="goToCheckout()">Proceed to Checkout →</button>
+  </div>
+</div>
+<div id="cartOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:1499" onclick="closeCart()"></div>
+
+<div class="page" style="display:flex;gap:1.5rem;align-items:flex-start">
+
+  <!-- ── Filters sidebar ── -->
+  <aside class="filter-sidebar" style="width:240px;min-width:240px">
+    <h4>🔍 Filters</h4>
+    <div class="filter-group">
+      <label>Category</label>
+      <select class="form-control" id="filterCat" onchange="applyFilters()">
+        <option value="">All Categories</option>
+      </select>
+    </div>
+    <div class="filter-group">
+      <label>Brand</label>
+      <input type="text" class="form-control" id="filterBrand" placeholder="e.g. Apple" oninput="debounceFilter()">
+    </div>
+    <div class="filter-group">
+      <label>Price Range</label>
+      <div class="price-range">
+        <input type="number" class="form-control" id="filterMin" placeholder="Min" min="0" oninput="debounceFilter()">
+        <span style="color:var(--text2)">—</span>
+        <input type="number" class="form-control" id="filterMax" placeholder="Max" min="0" oninput="debounceFilter()">
+      </div>
+    </div>
+    <div class="filter-group">
+      <label>Sort By</label>
+      <select class="form-control" id="filterSort" onchange="applyFilters()">
+        <option value="">Newest</option>
+        <option value="price_asc">Price: Low to High</option>
+        <option value="price_desc">Price: High to Low</option>
+        <option value="rating">Top Rated</option>
+        <option value="name">Name A-Z</option>
+      </select>
+    </div>
+    <button class="btn-outline" style="width:100%" onclick="clearFilters()">Clear Filters</button>
+  </aside>
+
+  <!-- ── Main content ── -->
+  <div style="flex:1;min-width:0">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;flex-wrap:wrap;gap:.8rem">
+      <h2 id="pageTitle">All Products</h2>
+      <span id="resultCount" style="color:var(--text2);font-size:.88rem"></span>
+    </div>
+    <div id="productGrid" class="product-grid"></div>
+    <div id="pagination" class="pagination"></div>
+  </div>
+</div>
+
+<!-- Product modal -->
+<div id="productModal" style="display:none" class="modal-overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" style="max-width:680px" id="productModalContent"></div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+let currentPage = 1;
+let debounceTimer;
+
+function debounceFilter() { clearTimeout(debounceTimer); debounceTimer = setTimeout(applyFilters, 500); }
+
+async function loadCategories() {
+  try {
+    const { data } = await API.getCategories();
+    const sel = document.getElementById('filterCat');
+    data.filter(c => !c.parent_id).forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.category_id; opt.textContent = c.name;
+      sel.appendChild(opt);
+    });
+    // Apply URL param
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('category')) sel.value = params.get('category');
+    if (params.get('search'))   document.getElementById('globalSearch').value = params.get('search');
+    loadProducts();
+  } catch(e) { loadProducts(); }
+}
+
+async function loadProducts() {
+  const grid = document.getElementById('productGrid');
+  grid.innerHTML = Array(12).fill('<div class="skeleton" style="height:320px;border-radius:var(--radius-lg)"></div>').join('');
+
+  const params = buildParams();
+  try {
+    const { data, pagination } = await API.getProducts(params);
+    document.getElementById('resultCount').textContent = `${pagination.total} products found`;
+    if (!data.length) {
+      grid.innerHTML = '<div class="empty-state" style="grid-column:1/-1"><div class="icon">🔍</div><p>No products found. Try different filters.</p></div>';
+      document.getElementById('pagination').innerHTML = '';
+      return;
+    }
+    grid.innerHTML = data.map(p => productCard(p)).join('');
+    renderPagination(pagination);
+  } catch(e) {
+    grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1"><div class="icon">⚠️</div><p>${e.message}</p></div>`;
+  }
+}
+
+function buildParams() {
+  const search   = document.getElementById('globalSearch').value.trim();
+  const category = document.getElementById('filterCat').value;
+  const brand    = document.getElementById('filterBrand').value.trim();
+  const min      = document.getElementById('filterMin').value;
+  const max      = document.getElementById('filterMax').value;
+  const sort     = document.getElementById('filterSort').value;
+  const p = { page: currentPage, limit: 12 };
+  if (search)   p.search    = search;
+  if (category) p.category  = category;
+  if (brand)    p.brand     = brand;
+  if (min)      p.min_price = min;
+  if (max)      p.max_price = max;
+  if (sort)     p.sort      = sort;
+  const urlP = new URLSearchParams(window.location.search);
+  if (!search && urlP.get('search')) p.search = urlP.get('search');
+  return p;
+}
+
+function applyFilters() { currentPage = 1; loadProducts(); }
+function clearFilters() {
+  document.getElementById('filterCat').value=''; document.getElementById('filterBrand').value='';
+  document.getElementById('filterMin').value=''; document.getElementById('filterMax').value='';
+  document.getElementById('filterSort').value=''; document.getElementById('globalSearch').value='';
+  currentPage=1; loadProducts();
+}
+
+function renderPagination({ page, pages }) {
+  if (pages <= 1) { document.getElementById('pagination').innerHTML=''; return; }
+  let html = '';
+  if (page>1) html+=`<button class="page-btn" onclick="goPage(${page-1})">‹</button>`;
+  for(let i=Math.max(1,page-2);i<=Math.min(pages,page+2);i++)
+    html+=`<button class="page-btn ${i===page?'active':''}" onclick="goPage(${i})">${i}</button>`;
+  if (page<pages) html+=`<button class="page-btn" onclick="goPage(${page+1})">›</button>`;
+  document.getElementById('pagination').innerHTML = html;
+}
+function goPage(p) { currentPage=p; loadProducts(); window.scrollTo({top:0,behavior:'smooth'}); }
+
+function productCard(p) {
+  const low = p.stock>0&&p.stock<10;
+  return `
+    <div class="product-card" onclick="openProductModal(${p.product_id})">
+      <div class="img-wrap">
+        <img src="${p.image_url||'https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=400'}" alt="${p.name}" loading="lazy"
+             onerror="this.src='https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=400'">
+        ${low?'<span class="badge-stock">Low Stock</span>':''}
+        ${p.stock===0?'<span class="badge-stock" style="background:var(--text2)">Out of Stock</span>':''}
+      </div>
+      <div class="info">
+        <div class="brand">${p.brand||p.category_name}</div>
+        <div class="name">${p.name}</div>
+        <div class="price">${fmt.currency(p.price)}</div>
+        <div><span class="stars">${fmt.stars(p.avg_rating)}</span>
+          <span class="rating-text"> ${p.avg_rating||'—'} (${p.review_count})</span></div>
+        <div class="actions">
+          <button class="btn-cart" onclick="event.stopPropagation();quickAdd(${p.product_id},${JSON.stringify(p).replace(/"/g,'&quot;')})">
+            + Add to Cart
+          </button>
+        </div>
+      </div>
+    </div>`;
+}
+function quickAdd(id, p) { Cart.add(p); toast(`${p.name} added to cart!`); }
+
+async function openProductModal(id) {
+  const modal=document.getElementById('productModal'); const c=document.getElementById('productModalContent');
+  modal.style.display='flex';
+  c.innerHTML='<div style="text-align:center;padding:3rem"><div class="spinner"></div></div>';
+  try {
+    const {data:p} = await API.getProduct(id);
+    c.innerHTML=`
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem">
+        <img src="${p.image_url||'https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=600'}" 
+             style="width:100%;border-radius:var(--radius-lg);aspect-ratio:1/1;object-fit:cover" alt="${p.name}"
+             onerror="this.src='https://images.unsplash.com/photo-1560393464-5c69a73c5770?w=600'">
+        <div>
+          <div style="font-size:.75rem;color:var(--gold);font-weight:600;text-transform:uppercase">${p.brand||''}</div>
+          <h3 style="margin:.4rem 0">${p.name}</h3>
+          <div style="color:var(--text2);font-size:.85rem;margin:.8rem 0;line-height:1.5">${p.description||''}</div>
+          <div style="font-family:var(--font-display);font-size:1.8rem;color:var(--gold)">${fmt.currency(p.price)}</div>
+          <div style="margin:.5rem 0"><span class="stars">${fmt.stars(p.avg_rating)}</span> <span style="color:var(--text2);font-size:.8rem">(${p.review_count})</span></div>
+          <div style="color:var(--text2);font-size:.83rem;margin-bottom:1rem">In stock: <b style="color:${p.stock>0?'var(--success)':'var(--danger)'}">${p.stock}</b></div>
+          <div class="qty-control" style="margin-bottom:1rem">
+            <button class="qty-btn" onclick="changeQty(-1)">−</button>
+            <input class="qty-num" id="modalQty" value="1" type="number" min="1" max="${p.stock}" readonly>
+            <button class="qty-btn" onclick="changeQty(1,${p.stock})">+</button>
+          </div>
+          <button class="btn-primary" style="width:100%;padding:.8rem" ${p.stock===0?'disabled style="opacity:.5"':''}
+            onclick="addToCartQty(${JSON.stringify(p).replace(/"/g,'&quot;')})">🛒 Add to Cart</button>
+        </div>
+      </div>
+      <hr style="border:none;border-top:1px solid var(--border);margin:1.5rem 0">
+      <h4 style="font-family:var(--font-display);margin-bottom:1rem">Reviews</h4>
+      ${p.reviews.length ? p.reviews.map(r=>`
+        <div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin-bottom:.6rem">
+          <div style="display:flex;justify-content:space-between"><b style="font-size:.88rem">${r.user_name}</b><span class="stars" style="font-size:.85rem">${fmt.stars(r.rating)}</span></div>
+          ${r.title?`<div style="font-weight:500;font-size:.88rem;margin-top:.3rem">${r.title}</div>`:''}
+          <div style="color:var(--text2);font-size:.82rem;margin-top:.2rem">${r.body||''}</div>
+        </div>`).join('') : '<p style="color:var(--text2)">No reviews yet.</p>'}`;
+  } catch(e) { c.innerHTML=`<div class="empty-state"><p>${e.message}</p></div>`; }
+}
+function closeModal() { document.getElementById('productModal').style.display='none'; }
+function changeQty(d,max=999){const e=document.getElementById('modalQty');e.value=Math.min(max,Math.max(1,+e.value+d));}
+function addToCartQty(p){const q=+(document.getElementById('modalQty')?.value||1);Cart.add(p,q);toast(`${p.name} ×${q} added!`);}
+
+// cart
+function openCart(){renderCartSidebar();document.getElementById('cartSidebar').classList.add('open');document.getElementById('cartOverlay').style.display='block';}
+function closeCart(){document.getElementById('cartSidebar').classList.remove('open');document.getElementById('cartOverlay').style.display='none';}
+function renderCartSidebar(){
+  const items=Cart.get();const el=document.getElementById('cartItems');
+  if(!items.length){el.innerHTML='<div class="empty-state"><div class="icon">🛒</div><p>Your cart is empty</p></div>';}
+  else{el.innerHTML=items.map(i=>`<div class="cart-item"><img src="${i.image_url||'https://via.placeholder.com/60'}"><div class="ci-info"><div class="ci-name">${i.name}</div><div class="ci-price">${fmt.currency(i.price)} ×${i.quantity}</div></div><button class="ci-remove" onclick="removeFromCart(${i.product_id})">✕</button></div>`).join('');}
+  document.getElementById('cartTotal').textContent=fmt.currency(Cart.total());
+}
+function removeFromCart(id){Cart.remove(id);renderCartSidebar();}
+function goToCheckout(){if(!Auth.isLoggedIn()){closeCart();toast('Please sign in','info');return;}if(!Cart.count()){toast('Cart empty','warning');return;}window.location.href='checkout.html';}
+
+// auth
+function renderAuthArea(){
+  const area=document.getElementById('authArea'),user=Auth.getUser();
+  if(user){area.innerHTML=`<button class="nav-btn active">👤 ${user.name.split(' ')[0]}</button><button class="nav-btn" onclick="logout()">⎋</button>`;}
+  else{area.innerHTML=`<button class="btn-primary" onclick="window.location.href='../index.html'">Sign In</button>`;}
+}
+function logout(){Auth.clear();Cart.clear();renderAuthArea();toast('Signed out','info');}
+
+document.getElementById('globalSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){applyFilters();}});
+
+renderAuthArea();
+loadCategories();
+</script>
+</body>
+</html>
