@@ -127,9 +127,9 @@ CREATE INDEX idx_reviews_product   ON Reviews(product_id);
 -- SAMPLE DATA: Users  (passwords are bcrypt of "password123")
 -- ============================================================
 INSERT INTO Users (name, email, password, role, phone, address) VALUES
-('Admin User',    'admin@shop.com',   '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'admin',    '9876543210', '1 Admin Lane, Mangalore'),
-('Alice Johnson', 'alice@email.com',  '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', '9123456780', '12 MG Road, Bangalore'),
-('Bob Smith',     'bob@email.com',    '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', '9234567891', '5 Park Street, Mumbai'),
+('Admin User',    'admin@shop.com',   '$2a$10$uZmmDr0soZcYaRG.SGSBruqC6WSmSUq8OzcStj6CFk6mGSTxlY92G', 'admin',    '9876543210', '1 Admin Lane, Mangalore'),
+('Alice Johnson', 'alice@email.com',  '$2a$10$uZmmDr0soZcYaRG.SGSBruqC6WSmSUq8OzcStj6CFk6mGSTxlY92G', 'customer', '9123456780', '12 MG Road, Bangalore'),
+('Bob Smith',     'bob@email.com',    '$2a$10$uZmmDr0soZcYaRG.SGSBruqC6WSmSUq8OzcStj6CFk6mGSTxlY92G', 'customer', '9234567891', '5 Park Street, Mumbai'),
 ('Carol White',   'carol@email.com',  '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', '9345678902', '8 Anna Salai, Chennai'),
 ('David Kumar',   'david@email.com',  '$2b$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'customer', '9456789013', '3 Connaught Place, Delhi');
 

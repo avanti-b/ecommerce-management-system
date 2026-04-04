@@ -90,6 +90,7 @@ DB_USER=root
 DB_PASSWORD=your_mysql_password
 DB_NAME=ecommerce_db
 JWT_SECRET=any_long_random_string_here
+JWT_EXPIRES_IN=7d
 PORT=5000
 ```
 
@@ -106,6 +107,10 @@ npm start         # production
 Backend runs at: **http://localhost:5000**
 
 ### Step 4 — Open frontend
+
+⚠️ Do NOT open index.html directly via file://. 
+Always use Option B or C (Live Server or npx serve) 
+otherwise API calls will fail silently.
 
 Since the frontend is plain HTML/CSS/JS, just open it in a browser:
 
