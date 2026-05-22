@@ -223,6 +223,7 @@ Set `NODE_ENV=production` in your Render service. Express will serve `frontend/`
 
 ---
 
+
 ## ✨ Features Overview
 
 ### Customer Features
@@ -262,3 +263,12 @@ Set `NODE_ENV=production` in your Render service. Express will serve `frontend/`
 | Checkout | `/pages/checkout.html` | Customer |
 | Order History | `/pages/orders.html` | Customer |
 | Admin Dashboard | `/pages/admin.html` | Admin only |
+
+---
+
+## 👨‍💻 Project Development
+
+NEXUS was primarily designed and developed by **Avantika B**, including the system architecture, backend APIs, frontend implementation, authentication flow, database design, and deployment configuration.
+
+The repository also includes collaborative development contributions reflected in the commit history.
+
